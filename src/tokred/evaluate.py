@@ -87,6 +87,13 @@ def run_main(settings, log=print):
     (config.RAW / "environment.json").write_text(json.dumps({**environment(), **settings}, indent=2))
 
     rows, per_image = [], {}
+    done = set()
+    pz, pc = config.RAW / "per_image_partial.npz", config.RAW / "accuracy.csv"
+    if pz.exists() and pc.exists():
+        per_image = dict(np.load(pz))
+        rows = [r for r in pd.read_csv(pc).to_dict("records") if r["corruption"] != "clean"]
+        done = {(r["corruption"], int(r["severity"])) for r in rows}
+        print(f"resuming: {len(done)} conditions already done")
     clean, clean_feat = _run_condition(model, items, "clean", 0, cfgs, bs, wk)
     for k, v in clean.items():
         per_image[f"clean|0|{k}"] = v["c10"]
@@ -95,12 +102,15 @@ def run_main(settings, log=print):
     conds = [(g, c, s) for g, cs in config.GROUPS.items() for c in cs for s in settings["severities"]]
     t0 = time.time()
     for j, (g, c, s) in enumerate(conds, 1):
+        if (c, s) in done:
+            continue
         res, _ = _run_condition(model, items, c, s, cfgs, bs, wk, clean_feat)
         for k, v in res.items():
             per_image[f"{c}|{s}|{k}"] = v["c10"]
             rows.append(dict(corruption=c, group=g, severity=s, config=k,
                              acc10=v["c10"].mean(), acc1k=v["c1k"].mean(), cos=float(v["cos"].mean())))
         log(f"[{j}/{len(conds)}] {c} s{s} done ({(time.time()-t0)/60:.1f} min)")
+        np.savez_compressed(pz, **per_image)
         pd.DataFrame(rows).to_csv(config.RAW / "accuracy.csv", index=False)   # save as we go
     np.savez_compressed(config.RAW / "per_image_correct.npz", **per_image)
     json.dump(items, open(config.RAW / "subset.json", "w"))

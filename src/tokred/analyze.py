@@ -19,12 +19,13 @@ def macro(name, value, fmt="{}"):
     NUM[name] = fmt.format(value).replace("%", r"\%").replace("_", r"\_")
 
 
-def tex_table(path, caption, label, header, rows, align):
-    lines = [r"\begin{table}[!t]", r"\centering", rf"\caption{{{caption}}}", rf"\label{{{label}}}",
+def tex_table(path, caption, label, header, rows, align, wide=False):
+    env = "table*" if wide else "table"   # wide tables span both IEEE columns
+    lines = [rf"\begin{{{env}}}[!t]", r"\centering", rf"\caption{{{caption}}}", rf"\label{{{label}}}",
              r"\footnotesize", r"\setlength{\tabcolsep}{3.5pt}", rf"\begin{{tabular}}{{{align}}}",
              r"\toprule", " & ".join(header) + r" \\", r"\midrule"]
-    lines += [" & ".join(map(str, r)) + r" \\" for r in rows]
-    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    lines += ["{}" + " & ".join(map(str, r)) + r" \\" for r in rows]   # {} stops \\ reading a leading [ as an option
+    lines += [r"\bottomrule", r"\end{tabular}", rf"\end{{{env}}}"]
     for d in (config.TAB, config.PAPER_GEN):
         d.mkdir(parents=True, exist_ok=True)
         (d / path).write_text("\n".join(lines) + "\n")
@@ -96,7 +97,7 @@ def analyze(n_boot=2000, quick=False):
               f"{len(config.CORRUPTIONS)} corruptions $\\times$ {len(env['severities'])} severities; "
               "Ret.: mCA / clean. Bold: best reducer per budget and group.",
               "tab:main", ["Method", "Kept", "GMACs", "Clean", "mCA", "Ret.", "Noise", "Blur", "Weath.", "Digital"],
-              rows, "lrrrrrrrrr")
+              rows, "lrrrrrrrrr", wide=True)
 
     # ---- paired bootstrap: db2 - tome and db2 - avgpool, per group and budget ----
     def per_image_group(cfg, group):
@@ -116,7 +117,7 @@ def analyze(n_boot=2000, quick=False):
     tex_table("tab_delta.tex",
               f"Accuracy difference (percentage points) with 95\\% paired bootstrap CI over images "
               f"({n_boot} resamples); positive = Daubechies-2 better. Depth {depth}.",
-              "tab:delta", ["Comparison", "Kept", "Noise", "Blur", "Weather", "Digital"], drows, "llcccc")
+              "tab:delta", ["Comparison", "Kept", "Noise", "Blur", "Weather", "Digital"], drows, "llcccc", wide=True)
     for keep, tag in [(49, "Seventyfive"), (98, "Fifty")]:
         for g in config.GROUPS:
             m, lo, hi = deltas[(keep, "tome", g)]
@@ -229,7 +230,7 @@ def analyze(n_boot=2000, quick=False):
     # ---- environment table ----
     erows = [["GPU / device", env["device"]], ["CPU", env["cpu"]], ["OS", env["os"]],
              ["Python / PyTorch / timm", f"{env['python']} / {env['torch']} / {env['timm']}"],
-             ["CUDA", env["cuda"]], ["Model", config.MODEL_NAME.replace("_", r"\_")],
+             ["CUDA", env["cuda"]], ["Model", config.MODEL_NAME],
              ["Test images", f"{env['n_images']} (Imagenette val, class-balanced)"],
              ["Severities", ", ".join(map(str, env["severities"]))], ["Seed", str(config.SEED)]]
     erows = [[a, str(b).replace("_", r"\_")] for a, b in erows]

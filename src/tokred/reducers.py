@@ -35,14 +35,14 @@ def _lowpass_1d(g, filt, dim):
     Same as the approximation branch of a single-level DWT with mode='periodization'."""
     k = filt.numel()
     c = g.shape[1]
-    w = filt.to(g).flip(0)                         # conv1d is correlation
+    w = filt.to(g)                         # conv1d is correlation
     if dim == 3:
         h_, w_ = g.shape[2], g.shape[3]
         t = g.permute(0, 2, 1, 3).reshape(-1, c, w_)
     else:
         h_, w_ = g.shape[2], g.shape[3]
         t = g.permute(0, 3, 1, 2).reshape(-1, c, h_)
-    t = F.pad(t, (0, k - 2), mode="circular")     # periodic extension
+    s0 = k // 2 - 1; t = F.pad(t, (0, k - 2 + s0), mode="circular")[..., s0:]     # periodic extension
     t = F.conv1d(t, w.view(1, 1, k).repeat(c, 1, 1), stride=2, groups=c)
     if dim == 3:
         return t.reshape(g.shape[0], h_, c, -1).permute(0, 2, 1, 3)

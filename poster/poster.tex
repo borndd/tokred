@@ -11,11 +11,11 @@
 \need{NImages}\need{NSeverities}\need{GmacsSeventyfive}\need{GmacsFull}\need{McaDbtwoSeventyfive}\need{McaTomeSeventyfive}
 \need{McaPoolSeventyfive}\need{McaPruneSeventyfive}\need{DeltaTomeNoiseSeventyfive}\need{DeltaTomeNoiseSeventyfiveLo}
 \need{DeltaTomeNoiseSeventyfiveHi}\need{DeltaTomeWeatherSeventyfive}\need{DeltaPoolNoiseSeventyfive}\need{HfClean}\need{HfNoise}
-\need{HfFog}\need{CleanFull}\need{McaFull}\need{PrimaryDepth}
+\need{HfFog}\need{SpeedupDbtwoSeventyfive}\need{SpeedupTomeSeventyfive}\need{CleanFull}\need{McaFull}\need{PrimaryDepth}
 \newcommand{\fig}[2][0.95]{\IfFileExists{../paper/generated/#2.pdf}{\includegraphics[width=#1\linewidth]{#2.pdf}}{\fbox{\parbox{0.9\linewidth}{\centering\detokenize{#2}: \missing}}}}
-\newcommand{\tab}[1]{\IfFileExists{../paper/generated/#1.tex}{\renewenvironment{table}[1][]{}{}\renewcommand{\caption}[1]{}\renewcommand{\label}[1]{}\resizebox{0.95\linewidth}{!}{\input{../paper/generated/#1.tex}}}{\missing}}
+\newcommand{\tab}[1]{\IfFileExists{../paper/generated/#1.tex}{\renewenvironment{table}[1][]{}{}\renewenvironment{table*}[1][]{}{}\renewcommand{\caption}[1]{}\renewcommand{\label}[1]{}\resizebox{0.95\linewidth}{!}{\input{../paper/generated/#1.tex}}}{\missing}}
 
-\title{Wavelet Token Reduction vs.\ Token Merging under Image Corruption}
+\title{\parbox{0.92\linewidth}{\centering Wavelet Token Reduction vs.\ Token Merging\\ under Image Corruption}}
 \author{Diyorbek Ismoilov (ID 250487) \quad Team www \quad Computer Vision 4-COV-10-413}
 \institute{Central Asian University, Tashkent}
 
@@ -44,6 +44,9 @@ Full DeiT-S cost & \GmacsFull{} GMACs\\
 Full model: clean / mCA & \CleanFull{}\% / \McaFull{}\%\\\bottomrule
 \end{tabular}\end{center}}
 
+\block{All reducers, depth \PrimaryDepth{} (accuracy \%)}{\tab{tab_main}\\[3mm]
+\small mCA: mean over 15 corruptions $\times$ 5 severities. Bold: best reducer per budget and group.}
+
 \block{Mechanism}{
 \fig{fig_mechanism}\\
 High-frequency share of the token grid: clean \HfClean, noise \HfNoise, fog \HfFog.}
@@ -58,10 +61,12 @@ High-frequency share of the token grid: clean \HfClean, noise \HfNoise, fog \HfF
 Noise: db2 $-$ ToMe $=$ \textbf{\DeltaTomeNoiseSeventyfive{} pp} [\DeltaTomeNoiseSeventyfiveLo, \DeltaTomeNoiseSeventyfiveHi]; weather: \DeltaTomeWeatherSeventyfive{} pp.\\
 db2 $-$ avg.\ pool on noise: \DeltaPoolNoiseSeventyfive{} pp.}
 
+\block{Accuracy vs.\ severity (75\% removed)}{\fig{fig_severity}}
+
 \block{Failure cases}{\fig[0.8]{fig_failures}}
 
 \block{Takeaway \& limits}{
-\textcolor{red}{[Write 2--3 lines after the real run: answer the RQ with the numbers above.]}\\[3mm]
+\textbf{Hypothesis rejected.} At equal cost, db2 was \emph{not} more robust than ToMe: lower in every group, \DeltaTomeNoiseSeventyfive{} pp on noise. db2 $=$ avg.\ pooling (\DeltaPoolNoiseSeventyfive{} pp): the wavelet adds nothing. Content-adaptive reducers (ToMe, [CLS] pruning) were most robust; grid reducers were fastest (\SpeedupDbtwoSeventyfive$\times$ vs \SpeedupTomeSeventyfive$\times$). In feature space fog raises high frequencies too (\HfFog{} vs \HfNoise{}).\\[3mm]
 \small Limits: one backbone, one-shot reduction, no fine-tuning, 10-class Imagenette.\\
 Code: github.com/borndd/tokred \quad AI use disclosed in repo.}
 \end{columns}

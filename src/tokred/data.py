@@ -58,7 +58,7 @@ def center_crop(path, size=config.IMAGE_SIZE, resize=256):
 def import_corrupt():
     """imagecorruptions 1.1.2 was written for older numpy / scikit-image. These two small
     shims make it work with current versions without changing its results."""
-    for name, val in (("float", float), ("int", int), ("bool", bool)):
+    for name, val in (("float", float), ("int", int), ("bool", bool), ("float_", np.float64), ("complex_", np.complex128)):
         if not hasattr(np, name):
             setattr(np, name, val)
     import skimage.filters as skf
