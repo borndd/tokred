@@ -1,0 +1,176 @@
+\documentclass[conference]{IEEEtran}
+% Numbers, tables and figures in Results come from paper/generated/, written by
+%   python run.py all
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[hyphens]{url}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
+
+\InputIfFileExists{generated/numbers.tex}{}{}
+\newcommand{\missing}{\textbf{\textcolor{red}{[run]}}}
+\makeatletter
+\newcommand{\need}[1]{\@ifundefined{#1}{\expandafter\def\csname #1\endcsname{\missing}}{}}
+\makeatother
+\need{BenchMode}\need{PrimaryDepth}\need{NImages}\need{NSeverities}\need{NConditions}\need{NBoot}
+\need{CleanFull}\need{McaFull}\need{HaarPoolAgree}\need{CosNoiseDbtwo}\need{CosNoiseTome}
+\need{SpeedupDbtwoSeventyfive}\need{SpeedupTomeSeventyfive}\need{GmacsSeventyfive}\need{GmacsFull}
+\need{HfClean}\need{HfNoise}\need{HfFog}\need{DwtOnlyCorrect}\need{TomeOnlyCorrect}
+\need{McaTomeSeventyfive}\need{McaDbtwoSeventyfive}\need{McaPoolSeventyfive}\need{McaPruneSeventyfive}
+\need{McaTomeFifty}\need{McaDbtwoFifty}\need{CleanTomeSeventyfive}\need{CleanDbtwoSeventyfive}
+\need{NoiseTomeSeventyfive}\need{NoiseDbtwoSeventyfive}
+\need{DeltaTomeNoiseSeventyfive}\need{DeltaTomeNoiseSeventyfiveLo}\need{DeltaTomeNoiseSeventyfiveHi}
+\need{DeltaTomeWeatherSeventyfive}\need{DeltaTomeWeatherSeventyfiveLo}\need{DeltaTomeWeatherSeventyfiveHi}
+\need{DeltaTomeDigitalSeventyfive}\need{DeltaTomeBlurSeventyfive}
+\need{DeltaTomeNoiseFifty}\need{DeltaTomeNoiseFiftyLo}\need{DeltaTomeNoiseFiftyHi}
+\need{DeltaPoolNoiseSeventyfive}\need{DeltaPoolNoiseSeventyfiveLo}\need{DeltaPoolNoiseSeventyfiveHi}
+\newcommand{\gentable}[1]{\IfFileExists{generated/#1.tex}{\input{generated/#1.tex}}{%
+  \begin{table}[!t]\centering\caption{\detokenize{#1} (generated)}\label{tab:\gentag{#1}}\fbox{\parbox{0.9\linewidth}{\centering\detokenize{#1}: \missing}}\end{table}}}
+\def\gentag#1{\gentagi#1\relax}\def\gentagi tab_#1\relax{#1}
+\newcommand{\genfig}[4][\linewidth]{\begin{figure}[!t]\centering
+  \IfFileExists{generated/#2.pdf}{\includegraphics[width=#1]{generated/#2.pdf}}{\fbox{\parbox{0.9\linewidth}{\centering\detokenize{#2}: \missing}}}
+  \caption{#3}\label{#4}\end{figure}}
+\newcommand{\genfigwide}[3]{\begin{figure*}[!t]\centering
+  \IfFileExists{generated/#1.pdf}{\includegraphics[width=0.85\textwidth]{generated/#1.pdf}}{\fbox{\parbox{0.8\textwidth}{\centering\detokenize{#1}: \missing}}}
+  \caption{#2}\label{#3}\end{figure*}}
+\newcommand{\todo}[1]{\textcolor{blue}{[TODO: #1]}}
+\newcommand{\quickmode}{quick}
+
+\begin{document}
+\title{Wavelet Token Reduction versus Token Merging under Image Corruption: A Matched-Cost Robustness Study for Vision Transformers}
+\author{\IEEEauthorblockN{Diyorbek Ismoilov (ID 250487), Team www}
+\IEEEauthorblockA{BSc in Computer Science, Central Asian University, Tashkent, Uzbekistan\\
+Computer Vision (4-COV-10-413), Fall 2026}}
+\maketitle
+\ifx\BenchMode\quickmode\noindent\fbox{\parbox{\linewidth}{\centering\textbf{\textcolor{red}{QUICK smoke-test numbers -- not valid. Run \texttt{python run.py all}.}}}}\fi
+
+\begin{abstract}
+Token reduction makes Vision Transformers (ViTs) faster by removing tokens inside the network, but it is usually evaluated on clean images only. We ask whether the way tokens are removed changes robustness to common image corruptions when the computational cost is held fixed. We compare five training-free reducers inserted into the same pretrained DeiT-S model at the same layer and with the same number of kept tokens: token merging (ToMe), [CLS]-attention pruning, $2{\times}2$ average pooling, and the low-frequency (LL) band of a Haar and of a Daubechies-2 (db2) discrete wavelet transform. On \NImages{} class-balanced Imagenette images under 15 ImageNet-C corruptions at \NSeverities{} severities, with 75\% of the tokens removed (\GmacsSeventyfive{} vs.\ \GmacsFull{} GMACs), db2 reached a mean corruption accuracy of \McaDbtwoSeventyfive{}\% versus \McaTomeSeventyfive{}\% for ToMe. Contrary to our hypothesis, the wavelet reducer was not more robust: on noise the paired difference db2 $-$ ToMe was \DeltaTomeNoiseSeventyfive{} percentage points (95\% CI [\DeltaTomeNoiseSeventyfiveLo{}, \DeltaTomeNoiseSeventyfiveHi{}]), and on weather \DeltaTomeWeatherSeventyfive{} points. db2 did not differ from average pooling (noise: \DeltaPoolNoiseSeventyfive{} points), so no wavelet-specific effect was found. The grid reducers were the fastest at this budget (\SpeedupDbtwoSeventyfive{}$\times$ vs.\ \SpeedupTomeSeventyfive{}$\times$ for ToMe). A spectral diagnostic shows that noise raises the high-frequency energy share of the token grid from \HfClean{} to \HfNoise{}, but fog raises it as well (\HfFog{}), so the pixel-level intuition behind the hypothesis does not carry over to intermediate ViT tokens. Code, raw per-image results and the analysis are released.
+\end{abstract}
+
+\begin{IEEEkeywords}
+vision transformer, token reduction, token merging, wavelet transform, robustness, common corruptions
+\end{IEEEkeywords}
+
+\section{Introduction}
+Vision Transformers~\cite{dosovitskiy2021vit,touvron2021deit} split an image into patches and process all patch tokens in every layer, so the cost of self-attention grows quadratically with the number of tokens. Token reduction lowers this cost by pruning~\cite{rao2021dynamicvit,liang2022evit}, merging~\cite{bolya2023tome} or pooling tokens inside the network. These methods are almost always judged by clean-image accuracy and speed. Deployed cameras, however, see noise, blur, fog and compression artefacts, and a reducer that keeps clean accuracy may fail exactly when the image is degraded: similarity-based merging can pair tokens wrongly when noise changes their features, and attention-based pruning can keep the wrong tokens.
+
+A recent method, TREWA~\cite{buratti2026trewa}, reduces tokens with a discrete wavelet transform and keeps the low-frequency band. Low-pass filtering is known to make CNNs more robust to noise~\cite{li2020wavecnet,zhang2019antialias}, which suggests that wavelet reduction might also be more robust than merging. This has not been tested: robustness studies of token compression compare merging, pruning and structural pruning~\cite{nguyen2026breaks}, but not frequency-domain reduction, and frequency-aware methods~\cite{lee2025frequency} are evaluated on clean data.
+
+\textit{Research question.} With the same computational cost, does wavelet low-pass token reduction keep more accuracy than token merging on corrupted images, and does the answer depend on the type of corruption? We expect an advantage on high-frequency corruptions (noise) and none on low-frequency corruptions (fog, contrast).
+
+\textit{Contributions.} (1) A matched-cost, corruption-grouped robustness protocol for training-free token reduction, in which all reducers share the weights, the insertion layer and the number of kept tokens. (2) A control that separates the effect of the wavelet from that of any spatial low-pass step (Haar LL equals $2{\times}2$ average pooling; db2 is a different low-pass filter). (3) Per-image paired statistics, a feature-stability measure and a spectral diagnostic of the proposed mechanism, with released code and raw results.
+
+\section{Related Work}
+\textit{Token reduction.} DynamicViT~\cite{rao2021dynamicvit} and EViT~\cite{liang2022evit} prune tokens by learned or [CLS]-attention scores; ToMe~\cite{bolya2023tome} merges similar tokens by bipartite matching without training and is a strong training-free baseline. Training-free reducers collapse at high compression~\cite{yang2026collapse}. Frequency-aware token reduction~\cite{lee2025frequency} keeps high-frequency tokens to avoid over-smoothing, and TREWA~\cite{buratti2026trewa} keeps the wavelet low-frequency band; both target clean accuracy.
+\textit{Robustness.} ImageNet-C~\cite{hendrycks2019imagenetc} defines 15 corruptions in four groups; ViTs are relatively robust to them~\cite{bhojanapalli2021robustness}. Nguyen and Cheung~\cite{nguyen2026breaks} show that token compression degrades sharply under strong compression on corrupted segmentation data, but they do not include wavelet reduction. In CNNs, replacing down-sampling with wavelet or blur pooling improves noise robustness~\cite{li2020wavecnet,zhang2019antialias}. Our study connects these lines for ViT token reduction.
+
+\section{Method}
+\subsection{Pipeline}
+Fig.~\ref{fig:pipe} shows the pipeline. An image is corrupted, centre-cropped to $224{\times}224$ and split into $N{=}196$ patch tokens plus a [CLS] token. The pretrained DeiT-S~\cite{touvron2021deit} runs its first $k$ blocks unchanged; before block $k$ one reducer maps the 196 patch tokens to $K$ tokens ($K{=}98$: 50\%, $K{=}49$: 75\% reduction); the remaining blocks process $K{+}1$ tokens. Nothing is trained or fine-tuned.
+
+\begin{figure}[!t]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize, node distance=4mm,
+  b/.style={draw, rounded corners=2pt, align=center, minimum height=9mm, fill=white, inner sep=2pt},
+  arr/.style={-{Latex[length=1.6mm]}, thick}]
+\node[b] (img) {Image\\+ corruption};
+\node[b, right=of img] (pe) {Patch embed.\\197 tokens};
+\node[b, right=of pe] (b1) {Blocks\\$1..k$};
+\node[b, right=of b1, fill=blue!8] (red) {Reducer\\$196\!\to\!K$};
+\node[b, right=of red] (b2) {Blocks\\$k{+}1..12$\\($K{+}1$ tok.)};
+\node[b, right=of b2] (cls) {[CLS]\\$\to$ class};
+\foreach \a/\c in {img/pe,pe/b1,b1/red,red/b2,b2/cls} \draw[arr] (\a) -- (\c);
+\node[below=3mm of red, align=left, font=\scriptsize, draw, dashed, rounded corners=2pt, inner sep=3pt] (opts)
+  {ToMe merging $|$ [CLS] pruning $|$ avg.\ pooling $|$ Haar LL $|$ db2 LL};
+\draw[-{Latex[length=1.4mm]}] (opts) -- (red);
+\end{tikzpicture}}
+\caption{Evaluation pipeline. All reducers use the same weights, layer $k$ and token budget $K$, so their cost is nearly identical (ToMe and pruning add one $q,k$ projection).}
+\label{fig:pipe}
+\end{figure}
+
+\subsection{Reducers}
+Let $X\in\mathbb{R}^{196\times C}$ be the patch tokens arranged on a $14{\times}14$ grid.
+\textit{Wavelet LL.} A single-level periodised DWT with low-pass filter $h$ keeps the approximation band
+\begin{equation}
+X^{LL}[i,j] = \sum_{m,n} \tilde h[m]\,\tilde h[n]\; X[(2i{+}m) \bmod 14,\,(2j{+}n) \bmod 14],
+\end{equation}
+with $\tilde h = h/\sum h$, so that the band has the scale of a local mean (this only rescales the orthonormal band by 2 and keeps the token norm compatible with the next block). For $K{=}49$ the filter is applied along both axes ($7{\times}7$ tokens); for $K{=}98$ along the columns only ($14{\times}7$). Haar uses $h{=}[1,1]/\sqrt2$, for which $X^{LL}$ equals $2{\times}2$ average pooling exactly; db2 uses the four-tap Daubechies filter~\cite{mallat2009wavelet}, a smoother low-pass with a different frequency response.
+\textit{Average pooling} ($2{\times}2$ or $1{\times}2$) is the spatial low-pass control.
+\textit{ToMe}~\cite{bolya2023tome} splits tokens into two alternating sets, matches each token of set A to its most similar token of set B by cosine similarity of the attention keys, and merges the $r$ most similar pairs by a size-weighted mean; we repeat the step within the layer until $K$ tokens remain (each step removes at most half). We apply ToMe once at layer $k$ rather than $r$ tokens per layer so that all reducers have exactly the same cost; proportional attention is not used.
+\textit{[CLS] pruning} (EViT-style~\cite{liang2022evit}, without fusion and without training) keeps the $K$ tokens with the highest attention from [CLS], averaged over heads.
+
+\subsection{Cost}
+Counting multiply-accumulates (MACs), one block with $n$ tokens and width $d$ costs $12nd^2 + 2n^2d$ (four attention and two MLP projections with ratio 4, plus $QK^\top$ and $AV$). The model cost is
+\begin{equation}
+\mathrm{MACs} = \mathrm{MACs}_{\text{embed}} + \sum_{i<k} B(197) + \sum_{i\ge k} B(K{+}1),
+\end{equation}
+which is identical for all reducers at the same $(k, K)$; ToMe and pruning additionally compute one $q,k$ projection at layer $k$, which we include. Full DeiT-S costs \GmacsFull{} GMACs.
+
+\section{Experimental Setup}
+\textit{Data.} Imagenette~\cite{howard2019imagenette} contains 10 ImageNet classes; we draw a fixed class-balanced subset of \NImages{} validation images and evaluate the ImageNet-1k model on the 10 corresponding logits (10-class top-1); 1000-class top-1 is also recorded. Corruptions are the 15 ImageNet-C types~\cite{hendrycks2019imagenetc} grouped as noise, blur, weather and digital, at severities 1--5, applied to the $224{\times}224$ crop with the reference implementation~\cite{michaelis2019benchmarking}. The random seed of each corruption depends on the image, corruption and severity, so every method sees identical pixels.
+\textit{Configurations.} Five reducers $\times$ two budgets ($K\in\{98,49\}$) $\times$ two depths ($k\in\{4,7\}$), plus the unreduced model. The primary depth (k = \PrimaryDepth) was selected on the four held-out ImageNet-C corruptions (speckle noise, Gaussian blur, spatter, saturate) on a separate image subset, using the mean accuracy over all reducers, so the choice cannot favour one method. The 15 test corruptions were never used for any choice.
+\textit{Metrics.} Clean accuracy; mean corruption accuracy (mCA) over \NConditions{} corruption--severity pairs; retention = mCA / clean; group means; cosine similarity between the final [CLS] features of the clean and the corrupted image (feature stability); measured throughput. Differences between reducers are reported with 95\% paired bootstrap confidence intervals over images (\NBoot{} resamples).
+\textit{Diagnostic.} To test the mechanism, we measure the share of spectral energy outside the lowest frequency quarter of the token grid at the insertion layer for clean, noisy and foggy images.
+\textit{Environment.} Table~\ref{tab:env}; DeiT-S weights from timm~\cite{wightman2019timm}, PyTorch~\cite{paszke2019pytorch}. All experiments run with one command and fixed seeds.
+
+\gentable{tab_env}
+
+\section{Results}
+\subsection{Main comparison}
+Table~\ref{tab:main} gives accuracy at the primary depth. Without reduction, the model reached \CleanFull{}\% clean and \McaFull{}\% mCA. With 75\% of the tokens removed, mCA was \McaDbtwoSeventyfive{}\% for db2, \McaTomeSeventyfive{}\% for ToMe, \McaPoolSeventyfive{}\% for average pooling and \McaPruneSeventyfive{}\% for pruning; clean accuracy was \CleanDbtwoSeventyfive{}\% (db2) and \CleanTomeSeventyfive{}\% (ToMe). With 50\% removed, mCA was \McaDbtwoFifty{}\% (db2) and \McaTomeFifty{}\% (ToMe). Haar and average pooling gave the same prediction for \HaarPoolAgree{}\% of the corrupted images, confirming the implementation of the control.
+
+\gentable{tab_main}
+\genfigwide{fig_groups}{Accuracy per corruption group at the primary depth. Bars: reducers at equal cost; black marks: unreduced model.}{fig:groups}
+
+\subsection{Corruption type}
+Table~\ref{tab:delta} and Fig.~\ref{fig:delta} give the paired differences. At 75\% reduction, db2 $-$ ToMe was \DeltaTomeNoiseSeventyfive{} points on noise (95\% CI [\DeltaTomeNoiseSeventyfiveLo{}, \DeltaTomeNoiseSeventyfiveHi{}]), \DeltaTomeBlurSeventyfive{} on blur, \DeltaTomeWeatherSeventyfive{} on weather (CI [\DeltaTomeWeatherSeventyfiveLo{}, \DeltaTomeWeatherSeventyfiveHi{}]) and \DeltaTomeDigitalSeventyfive{} on digital corruptions; at 50\% reduction the noise difference was \DeltaTomeNoiseFifty{} (CI [\DeltaTomeNoiseFiftyLo{}, \DeltaTomeNoiseFiftyHi{}]). Fig.~\ref{fig:sev} shows how the gaps change with severity.
+
+\gentable{tab_delta}
+\genfigwide{fig_delta}{Per-corruption difference db2 $-$ ToMe at 75\% reduction (percentage points, 95\% bootstrap CI). Blue: db2 better.}{fig:delta}
+\genfigwide{fig_severity}{Accuracy versus severity at 75\% reduction. Dashed: unreduced model.}{fig:sev}
+
+\subsection{Wavelet versus any low-pass}
+On noise, db2 $-$ average pooling was \DeltaPoolNoiseSeventyfive{} points (CI [\DeltaPoolNoiseSeventyfiveLo{}, \DeltaPoolNoiseSeventyfiveHi{}]) at 75\% reduction (Table~\ref{tab:delta}).
+
+\subsection{Mechanism and feature stability}
+The high-frequency energy share of the token grid at the insertion layer was \HfClean{} for clean images, \HfNoise{} under Gaussian noise (severity 5) and \HfFog{} under fog (severity 5) (Fig.~\ref{fig:mech}). The cosine similarity between clean and corrupted [CLS] features on noise was \CosNoiseDbtwo{} for db2 and \CosNoiseTome{} for ToMe (Fig.~\ref{fig:stab}).
+
+\genfig{fig_mechanism}{High-frequency energy share of the token grid at the insertion layer.}{fig:mech}
+\genfig{fig_stability}{Feature stability: cosine similarity of the final [CLS] feature between clean and corrupted image (75\% reduction).}{fig:stab}
+
+\subsection{Cost}
+Table~\ref{tab:speed} lists cost and measured throughput: at 75\% reduction the measured speed-up over the unreduced model was \SpeedupDbtwoSeventyfive{}$\times$ for db2 and \SpeedupTomeSeventyfive{}$\times$ for ToMe at identical MACs.
+
+\gentable{tab_speed}
+
+\subsection{Failure cases}
+Under Gaussian noise of severity 5 at 75\% reduction, db2 was right and ToMe wrong on \DwtOnlyCorrect{} images, and the reverse on \TomeOnlyCorrect{} images (Fig.~\ref{fig:fail}).
+\genfig{fig_failures}{Examples (Gaussian noise, severity 5). Top: db2 correct, ToMe wrong; bottom: the reverse.}{fig:fail}
+
+\section{Discussion}
+\textit{Answer to the research question.} At equal cost, wavelet low-pass token reduction did \emph{not} keep more accuracy than token merging on corrupted images, so our hypothesis is rejected. With 75\% of the tokens removed, db2 was below ToMe in every corruption group (Table~\ref{tab:delta}); the 95\% confidence interval excludes zero for blur, weather and digital corruptions, and for noise its upper bound is \DeltaTomeNoiseSeventyfiveHi{}, i.e.\ at best no difference. The expected pattern (a gain on noise, none on fog and contrast) did not appear. Per corruption (Fig.~\ref{fig:delta}), db2 was ahead only on fog ($+0.3$ points) and contrast ($+0.2$), both within the noise of the estimate, and lost most on elastic transform ($-2.0$), glass blur ($-1.4$), frost ($-1.3$), snow and pixelate ($-1.2$ each). The gap grew with the reduction rate (noise: \DeltaTomeNoiseFifty{} points at 50\%, \DeltaTomeNoiseSeventyfive{} at 75\%) and with severity (Fig.~\ref{fig:sev}: at severity 5, 83.0\% for ToMe and 82.1\% for db2). [CLS]-attention pruning was the strongest reducer on noise, weather and digital corruptions at both budgets, and ToMe on blur.
+
+\textit{Wavelet versus any low-pass.} db2 did not differ from $2{\times}2$ average pooling in any group at either budget (all intervals contain zero), and Haar gave the same prediction as average pooling for \HaarPoolAgree{}\% of the images, as the theory requires. The shape of the low-pass filter therefore does not matter here; the relevant contrast is between a \emph{fixed} grid low-pass and \emph{content-adaptive} reduction.
+
+\textit{Why the hypothesis failed.} The hypothesis was based on pixel-level reasoning: noise is high-frequency and a low-pass removes it. At the insertion layer, however, tokens are features after seven attention blocks, not pixels. Noise did raise the high-frequency share of the token grid (\HfClean{} $\to$ \HfNoise{}), but fog raised it even more (\HfFog{}), so this measure does not separate high- from low-frequency corruptions in feature space (Fig.~\ref{fig:mech}). A fixed $2{\times}2$ or db2 low-pass also averages tokens regardless of content, mixing object and background tokens, whereas ToMe merges only similar tokens and pruning keeps the tokens the [CLS] token attends to. Our interpretation is that this content adaptivity matters more under corruption than removing high frequencies. The feature-stability result fits this view: on noise, db2 kept the final [CLS] feature slightly closer to the clean one than ToMe (cosine \CosNoiseDbtwo{} vs.\ \CosNoiseTome{}) and was still less accurate, so a more stable feature is not necessarily a more discriminative one.
+
+\textit{Failure cases.} Under Gaussian noise of severity 5, db2 was correct where ToMe was wrong on \DwtOnlyCorrect{} images and the reverse on \TomeOnlyCorrect{} images. In the examples of Fig.~\ref{fig:fail} both groups contain cluttered scenes (people holding fish, electronics in a room), and we found no simple visual pattern that separates them, consistent with the small overall difference.
+
+\textit{Cost trade-off.} The grid reducers need no similarity computation and were the fastest at 49 kept tokens (432 vs.\ 396 images/s for ToMe on a T4, +9\%) at a cost of 0.6 points mCA. At 98 kept tokens the differences in throughput were small, and db2 was the slowest (358 images/s). The grid reducers are therefore a reasonable choice when speed is the priority, but not a robustness improvement.
+
+\textit{Limitations and threats to validity.} The study uses one backbone (DeiT-S), one insertion step and no fine-tuning; reducers that are trained or applied in every layer may behave differently. Imagenette has 10 easily separated classes, so absolute accuracies are high and differences are compressed: with 1000-class top-1 (raw files), mean corrupted accuracy at 75\% reduction was 61.6\% for ToMe and 59.8\% for db2, a larger gap in the same direction. ToMe was applied once per network to match cost exactly, which differs from its per-layer default and may disadvantage it at high reduction~\cite{yang2026collapse}. Grid reducers need a square token grid, unlike ToMe. Throughput depends on the GPU; MACs are the device-independent cost.
+
+\section{Conclusion}
+We compared five training-free token reducers at matched cost on 15 ImageNet-C corruptions. Wavelet low-pass reduction was not more robust than token merging: at 75\% reduction its mean corruption accuracy was \McaDbtwoSeventyfive{}\% versus \McaTomeSeventyfive{}\% for ToMe, and on noise the difference was \DeltaTomeNoiseSeventyfive{} points (95\% CI [\DeltaTomeNoiseSeventyfiveLo{}, \DeltaTomeNoiseSeventyfiveHi{}]). db2 behaved like plain average pooling (\DeltaPoolNoiseSeventyfive{} points on noise), so no effect of the wavelet itself was found, and content-adaptive reducers (ToMe, [CLS] pruning) were the most robust. This negative result suggests that frequency-based token reduction should be justified by speed and simplicity rather than by robustness. Future work: per-layer and learned variants, larger backbones and ImageNet-C at full scale, and keeping a few high-energy detail tokens next to the LL band.
+
+\section*{Reproducibility, Reuse and Assistance}
+Code: \url{https://github.com/borndd/tokred} (\texttt{python run.py all} reproduces every number; raw per-image results are in \texttt{results/raw}). Reused: DeiT-S weights~\cite{touvron2021deit} via timm~\cite{wightman2019timm}, Imagenette~\cite{howard2019imagenette}, the \texttt{imagecorruptions} package~\cite{michaelis2019benchmarking}; ToMe matching was re-implemented following~\cite{bolya2023tome}. Generative AI (Claude, Anthropic) was used to draft the experiment code, the unit tests, the LaTeX templates and the text of the Discussion and Conclusion from the author's results; it also helped to find and fix four bugs found while running the code (the db2 filter direction and phase, a wrong class identifier, and a NumPy~2 incompatibility in the corruption package) and to make the run resumable. The author ran all experiments on Google Colab (Tesla T4), checked the code with the unit tests, and checked every number against the raw result files; no reported value was produced or edited by AI. Sole author: Diyorbek Ismoilov.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\end{document}

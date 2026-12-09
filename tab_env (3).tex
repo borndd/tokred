@@ -1,0 +1,22 @@
+\begin{table}[!t]
+\centering
+\caption{Test environment.}
+\label{tab:env}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lp{0.62\linewidth}}
+\toprule
+Item & Value \\
+\midrule
+GPU / device & Tesla T4 \\
+CPU & x86\_64 \\
+OS & Linux-6.6.159+-x86\_64-with-glibc2.39 \\
+Python / PyTorch / timm & 3.13.16 / 2.14.1+cu130 / 1.0.31 \\
+CUDA & 13.0 \\
+Model & deit\_small\_patch16\_224.fb\_in1k \\
+Test images & 1000 (Imagenette val, class-balanced) \\
+Severities & 1, 2, 3, 4, 5 \\
+Seed & 42 \\
+\bottomrule
+\end{tabular}
+\end{table}

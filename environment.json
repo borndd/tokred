@@ -1,0 +1,20 @@
+{
+  "python": "3.13.16",
+  "os": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "torch": "2.14.1+cu130",
+  "cpu": "x86_64",
+  "device": "Tesla T4",
+  "cuda": "13.0",
+  "timm": "1.0.31",
+  "n_images": 1000,
+  "severities": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "batch_size": 64,
+  "workers": 2,
+  "boot": 2000
+}
