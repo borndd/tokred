@@ -6,6 +6,20 @@ Computer Vision (4-COV-10-413) final project. Author: Diyorbek Ismoilov (ID 2504
 
 All five reducers (ToMe, [CLS] pruning, 2×2 average pooling, Haar LL, Daubechies-2 LL) are inserted once into the same pretrained DeiT-S, at the same block and with the same number of kept tokens, so they have identical MACs. No training.
 
+## Main result (full run, 1,000 images × 15 corruptions × 5 severities)
+
+With 75% of tokens removed (49 of 196 kept, block 7), mean corruption accuracy was **92.3% for ToMe** and **91.7% for the db2 wavelet**; on noise db2 − ToMe = −0.4 points (95% CI [−0.7, −0.0]). The wavelet hypothesis is rejected; db2 behaves like 2×2 average pooling. Raw per-image results: `results/raw/`; tables and figures: `results/tables/`, `results/figures/`.
+
+## 0. Quickest way: Google Colab (free T4 GPU)
+
+Open `notebooks/CV_Live_Demo.ipynb` in Colab (File → Upload notebook), set Runtime → T4 GPU and run cells 1–3: it installs everything, downloads Imagenette and runs the unit tests. Cell 7 starts an interactive demo (upload or pick an image, choose a corruption and severity, compare the five reducers). To reproduce all numbers in Colab, run `!python run.py all` in the `tokred` folder (about 3 hours on a T4).
+
+## Data sources
+
+- Images: Imagenette 320 px validation set (fast.ai, https://github.com/fastai/imagenette), downloaded by `python run.py prepare`; a class-balanced subset of 1,000 images, seed 42.
+- Corruptions: ImageNet-C corruption functions from the `imagecorruptions` package (Michaelis et al.), 15 types × 5 severities, deterministic seeds.
+- Model: pretrained `deit_small_patch16_224.fb_in1k` from timm (no training).
+
 ## 1. Install (Windows or Linux, NVIDIA GPU)
 
 ```bash
